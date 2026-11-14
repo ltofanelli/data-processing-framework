@@ -2,7 +2,7 @@
 
 A data processing framework built on Spark and Delta Lake. It reads files or Delta tables, applies transformation, conformation, data quality and dedup, and writes to Delta tables. Common loads are configured with text parameters only; out-of-pattern cases get sub-parameters or extension points in code.
 
-> **Status:** v1 is specified in [docs/spec.md](docs/spec.md); the code has not been implemented yet.
+> **Status:** v1 is specified in [docs/spec.md](docs/spec.md). Implemented so far: configuration parsing and validation (`PipelineConfig`, rules `CFG-*` and `ENUM-03`). Reading, processing and writing are not implemented yet.
 
 ## How it works
 

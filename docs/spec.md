@@ -408,6 +408,14 @@ The configuration MUST be validated before any read. Each combination below MUST
 | CFG-22 | `strategy` equal to `fixed_query` or `custom_query` without `query` | Nothing to read |
 | CFG-23 | `gate_type` without `gate_threshold`, or the other way around | The gate needs both |
 | CFG-24 | `dq_rules` entry without `name` or `condition`, duplicate rule names, or `action` other than `quarantine`, `warn` and `fail` | The rule cannot be applied or reported |
+| CFG-25 | Unknown parameter (including keys of a `dq_rules` entry), or a parameter of the other source type not covered by CFG-11 or CFG-16 (`read_options`, `discovery` and `path_pattern` in a table source; `strategy` and `query` in a file source) | A misspelled or misplaced parameter would be silently ignored |
+| CFG-26 | Value outside the type or values of section 3: a value not accepted by the enum classes, `chunk_size` that is not an integer ≥ 1, `gate_threshold` below 0 (or above 100 with `percent`), a non-boolean flag, a `merge_key` that is not a name or a non-empty list of names, `rename_columns` with an entry that is not a single pair or a source name repeated, an empty string | The parameter cannot be interpreted |
+
+Rules for every check:
+
+- A parameter set to `None` counts as not set.
+- Column names are compared case-insensitively, as in CONF-03.
+- Every issue is reported at once, together with the ENUM-03 issues, instead of stopping at the first one.
 
 ---
 

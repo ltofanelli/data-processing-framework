@@ -237,7 +237,7 @@ plan(config), file source:
   - case, accents and other characters are kept;
   - changed names go to `warnings`;
   - if two names become equal case-insensitively, the run fails.
-- **CONF-04** `select_columns` and `drop_columns` are mutually exclusive, use final names and are applied before the other metadata.
+- **CONF-04** `select_columns` and `drop_columns` are mutually exclusive, use final names and are applied before the other metadata. They only apply to source columns: `_modified_date` and the other metadata generated in the run are always kept. Metadata the run does not generate (for example, `_source_file_path` coming from the previous layer) is a source column and can be selected or dropped.
 - **CONF-05** Source columns with the name of a metadata column generated in the run are overwritten, with a warning in `warnings`. Metadata the run does not generate (e.g. `_source_file_modified_ts` in a table read) is kept.
 
 ### 5.6 Data Quality (DQ)
@@ -394,11 +394,11 @@ The configuration MUST be validated before any read. Each combination below MUST
 | CFG-08 | `modified_date_source = "file_path"` without `modified_date_regex` | No way to extract the date |
 | CFG-09 | `modified_date_regex` with `modified_date_source` other than `file_path` | The regex only applies to the path |
 | CFG-10 | `file_mtime` or `file_path` with a table source | There is no source file |
-| CFG-11 | `checkpoint_column` or `latest_load_only` with a file source | In a file source, what is new is decided by discovery |
+| CFG-11 | `checkpoint_column` or `latest_load_only = True` with a file source | In a file source, what is new is decided by discovery |
 | CFG-12 | `append` with a table source without `checkpoint_column`, without `modified_date` as a column and without `custom_query` | Every run would write the same data again |
 | CFG-13 | `latest_load_only` without a checkpoint column (CKP-02) | No way to identify the most recent load |
 | CFG-14 | `checkpoint_column` with the name of a metadata column generated in the run | CKP-05 |
-| CFG-15 | Checkpoint column or `order_column` dropped by `drop_columns` or missing from `select_columns` | The next run needs it |
+| CFG-15 | A column used after the selection dropped by `drop_columns` or missing from `select_columns`: `checkpoint_column`, `order_column`, `merge_key`, `partition_by`, `replace_period` (with `replace_period_source = "column"` in `replace_where`), `hash_include` and the keys of `data_types`. Metadata generated in the run is not affected (CONF-04) | The run or the next run needs it. Conditions of `dq_rules` are not checked |
 | CFG-16 | `chunk_size` with a table source | File batches only exist in a file source |
 | CFG-17 | `chunk_size` with `write_mode = "overwrite"` | WRT-03 |
 | CFG-18 | `replace_where` in a file source without `replace_period_regex` or without `replace_period_format` | No way to know each file's period |
@@ -408,6 +408,15 @@ The configuration MUST be validated before any read. Each combination below MUST
 | CFG-22 | `strategy` equal to `fixed_query` or `custom_query` without `query` | Nothing to read |
 | CFG-23 | `gate_type` without `gate_threshold`, or the other way around | The gate needs both |
 | CFG-24 | `dq_rules` entry without `name` or `condition`, duplicate rule names, or `action` other than `quarantine`, `warn` and `fail` | The rule cannot be applied or reported |
+| CFG-25 | Unknown parameter (including keys of a `dq_rules` entry), or a parameter of the other source type not covered by CFG-11 or CFG-16 (`read_options`, `discovery` and `path_pattern` in a table source; `strategy` and `query` in a file source) | A misspelled or misplaced parameter would be silently ignored |
+| CFG-26 | Value outside the type or values of section 3: a value not accepted by the enum classes, `chunk_size` that is not an integer ≥ 1, `gate_threshold` below 0 (or above 100 with `percent`), a non-boolean flag, a `merge_key` that is not a name or a non-empty list of names, `rename_columns` with an entry that is not a single pair or a source name repeated, an empty string | The parameter cannot be interpreted |
+| CFG-27 | `select_columns` or `drop_columns` listing a metadata column generated in the run | Selection does not apply to it (CONF-04) |
+
+Rules for every check:
+
+- A parameter set to `None` counts as not set. A parameter of the other source type set to its default value (for example, `latest_load_only = False` or `discovery = "incremental"`) also counts as not set, so a configuration that always sends every parameter is accepted.
+- Column names are compared case-insensitively, as in CONF-03.
+- Every issue is reported at once, together with the ENUM-03 issues, instead of stopping at the first one.
 
 ---
 

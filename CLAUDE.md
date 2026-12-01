@@ -7,6 +7,20 @@ A data processing framework built on Spark and Delta Lake. It reads files or Del
 1. Read [docs/spec.md](docs/spec.md). It is the normative specification: implemented behavior must follow its rules.
 2. Use [docs/architecture.md](docs/architecture.md) to understand the design (diagrams and examples). If they diverge, `spec.md` wins.
 
+## Development
+
+```bash
+python -m venv .venv
+.venv/Scripts/pip install -e ".[dev]"   # .venv/bin/pip on Linux and macOS
+ruff check .
+ruff format --check .
+pytest
+```
+
+- Code lives in `src/dpf/`; tests in `tests/`, one file per module, plus `test_acceptance.py` for the `AC-*` scenarios.
+- CI runs lint, format and tests on Python 3.11, 3.12 and 3.13. All must pass before merging.
+- Tests that override enum values do not need to undo them: the `restore_enums` fixture in `tests/conftest.py` does it.
+
 ## Working rules
 
 - **Cite rule IDs** (`CKP-06`, `SCD-03`, `CFG-14`...) in tests, in comments that explain a decision and in commit messages.

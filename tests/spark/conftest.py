@@ -8,6 +8,7 @@ silently.
 import importlib.util
 import os
 import shutil
+import sys
 
 import pytest
 
@@ -35,6 +36,8 @@ def spark(tmp_path_factory):
     from delta import configure_spark_with_delta_pip
     from pyspark.sql import SparkSession
 
+    # Python workers must use the same interpreter as the tests (same minor version).
+    os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
     warehouse = tmp_path_factory.mktemp("warehouse")
     builder = (
         SparkSession.builder.master("local[2]")

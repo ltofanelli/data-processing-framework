@@ -30,3 +30,39 @@ jobs:
         run: ruff format --check .
       - name: Test
         run: pytest
+
+  spark:
+    name: Spark ${{ matrix.spark }} / Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - spark: "3.5"
+            python-version: "3.11"
+            pyspark: "3.5.8"
+            delta-spark: "3.2.1"
+          - spark: "4.1"
+            python-version: "3.12"
+            pyspark: "4.1.1"
+            delta-spark: "4.3.1"
+          - spark: "4.1"
+            python-version: "3.13"
+            pyspark: "4.1.1"
+            delta-spark: "4.3.1"
+    env:
+      DPF_REQUIRE_SPARK: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install
+        run: pip install -e ".[dev]" "pyspark==${{ matrix.pyspark }}" "delta-spark==${{ matrix.delta-spark }}"
+      - name: Test
+        run: pytest -rs

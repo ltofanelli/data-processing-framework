@@ -12,6 +12,8 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6"]
+# Spark platforms ship their own PySpark and Delta; install this extra to run locally.
+spark = ["pyspark>=3.5.3", "delta-spark>=3.2"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/dpf"]

@@ -141,6 +141,23 @@ def test_unknown_and_other_source_parameters_go_to_extra_params():
     assert config.extra_params == {"chunk_size": 5, "path_pattern": "*.csv"}
 
 
+def test_other_source_parameters_with_default_values_are_ignored():
+    config = PipelineConfig.from_dict(
+        params(FILE, latest_load_only=False, strategy="checkpoint_column", query=None)
+    )
+    assert config.extra_params == {}
+    config = PipelineConfig.from_dict(params(TABLE, discovery="incremental", read_options={}))
+    assert config.extra_params == {}
+
+
+def test_other_source_defaults_follow_enum_overrides():
+    DiscoveryStrategy.INCREMENTAL = "by_mtime"
+    config = PipelineConfig.from_dict(params(TABLE, discovery="incremental"))
+    assert config.extra_params == {"discovery": "incremental"}
+    config = PipelineConfig.from_dict(params(TABLE, discovery="by_mtime"))
+    assert config.extra_params == {}
+
+
 def test_from_dict_does_not_change_the_input():
     given = params(TABLE, rename_columns=[{"a": "b"}])
     snapshot = {k: (list(v) if isinstance(v, list) else v) for k, v in given.items()}

@@ -394,7 +394,7 @@ The configuration MUST be validated before any read. Each combination below MUST
 | CFG-08 | `modified_date_source = "file_path"` without `modified_date_regex` | No way to extract the date |
 | CFG-09 | `modified_date_regex` with `modified_date_source` other than `file_path` | The regex only applies to the path |
 | CFG-10 | `file_mtime` or `file_path` with a table source | There is no source file |
-| CFG-11 | `checkpoint_column` or `latest_load_only` with a file source | In a file source, what is new is decided by discovery |
+| CFG-11 | `checkpoint_column` or `latest_load_only = True` with a file source | In a file source, what is new is decided by discovery |
 | CFG-12 | `append` with a table source without `checkpoint_column`, without `modified_date` as a column and without `custom_query` | Every run would write the same data again |
 | CFG-13 | `latest_load_only` without a checkpoint column (CKP-02) | No way to identify the most recent load |
 | CFG-14 | `checkpoint_column` with the name of a metadata column generated in the run | CKP-05 |
@@ -413,7 +413,7 @@ The configuration MUST be validated before any read. Each combination below MUST
 
 Rules for every check:
 
-- A parameter set to `None` counts as not set.
+- A parameter set to `None` counts as not set. A parameter of the other source type set to its default value (for example, `latest_load_only = False` or `discovery = "incremental"`) also counts as not set, so a configuration that always sends every parameter is accepted.
 - Column names are compared case-insensitively, as in CONF-03.
 - Every issue is reported at once, together with the ENUM-03 issues, instead of stopping at the first one.
 

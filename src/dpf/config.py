@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from dataclasses import dataclass, field, fields
+from dataclasses import MISSING, dataclass, field, fields
 from typing import Any
 
 from dpf.enums import (
@@ -154,8 +154,10 @@ class PipelineConfig:
     def from_dict(cls, params: Mapping[str, Any]) -> PipelineConfig:
         """Builds the config from the flat parameters of section 3.
 
-        A parameter set to ``None`` counts as not set. The source is a file source
-        when ``file_format`` is set (SRC-01).
+        A parameter set to ``None`` counts as not set, and so does a parameter of the
+        other source type set to its default value (e.g. ``latest_load_only=False``
+        in a file source). The source is a file source when ``file_format`` is set
+        (SRC-01).
         """
         if not isinstance(params, Mapping):
             raise TypeError(f"params must be a mapping, got {type(params).__name__}")
@@ -163,8 +165,10 @@ class PipelineConfig:
 
         if "file_format" in given:
             source_cls, source_params = FileSourceConfig, FILE_SOURCE_PARAMS
+            other_defaults = _field_defaults(TableSourceConfig)
         else:
             source_cls, source_params = TableSourceConfig, TABLE_SOURCE_PARAMS
+            other_defaults = _field_defaults(FileSourceConfig)
 
         sections: dict[str, dict[str, Any]] = {name: {} for name in _SECTIONS}
         section_of = {f.name: name for name, sc in _SECTIONS.items() for f in fields(sc)}
@@ -179,7 +183,7 @@ class PipelineConfig:
                 sections[section_of[key]][key] = value
             elif key == "run_id":
                 run_id = value
-            else:
+            elif not _is_default(other_defaults, key, value):
                 extra[key] = value
 
         target = sections["target"]
@@ -269,6 +273,22 @@ class PipelineConfig:
         issues = self.find_issues()
         if issues:
             raise ConfigValidationError(issues)
+
+
+def _field_defaults(cls: type) -> dict[str, Any]:
+    """Default values of a dataclass, with factories called now (ENUM-02)."""
+    defaults = {}
+    for f in fields(cls):
+        if f.default is not MISSING:
+            defaults[f.name] = f.default
+        elif f.default_factory is not MISSING:
+            defaults[f.name] = f.default_factory()
+    return defaults
+
+
+def _is_default(defaults: dict[str, Any], key: str, value: Any) -> bool:
+    # The type check keeps 0 from matching False.
+    return key in defaults and type(value) is type(defaults[key]) and value == defaults[key]
 
 
 def _normalize_rename(value: Any) -> Any:

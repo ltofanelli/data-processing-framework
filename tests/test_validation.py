@@ -102,6 +102,9 @@ CASES = {
         case(FILE, ["CFG-11"], checkpoint_column="load_id"),
         case(FILE, ["CFG-11"], latest_load_only=True),
         case(FILE, ["CFG-11", "CFG-11"], checkpoint_column="load_id", latest_load_only=True),
+        # The default value of a table parameter is accepted in a file source.
+        case(FILE, [], latest_load_only=False),
+        case(FILE, ["CFG-11"], latest_load_only=0),
     ],
     "CFG-12": [
         case(APPEND_TABLE, ["CFG-12"], modified_date=DROP),
@@ -267,6 +270,10 @@ CASES = {
         case(TABLE, ["CFG-25"], read_options={"header": "true"}),
         case(FILE, ["CFG-25"], strategy="fixed_query"),
         case(FILE, ["CFG-25"], query="SELECT 1"),
+        case(TABLE, ["CFG-25"], read_options={"header": "true"}, discovery="incremental"),
+        # Default values of the other source type are accepted.
+        case(FILE, [], strategy="checkpoint_column"),
+        case(TABLE, [], discovery="incremental", read_options={}),
         case(
             TABLE,
             ["CFG-25"],

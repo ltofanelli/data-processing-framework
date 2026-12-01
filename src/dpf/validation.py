@@ -183,8 +183,7 @@ def _cfg_14(config: PipelineConfig) -> Iterator[ConfigIssue]:
     column = config.source.checkpoint_column
     if not _is_text(column):
         return
-    generated = {_key(name) for name in config.generated_metadata_columns if _is_text(name)}
-    if _key(column) in generated:
+    if _key(column) in _generated_keys(config):
         yield _issue(
             "CFG-14",
             f"checkpoint_column {column!r} is a metadata column generated in the run; rename it "
@@ -192,17 +191,41 @@ def _cfg_14(config: PipelineConfig) -> Iterator[ConfigIssue]:
         )
 
 
-def _cfg_15(config: PipelineConfig) -> Iterator[ConfigIssue]:
-    needed = []
-    if not config.is_file_source and _is_text(config.source.checkpoint_column):
-        needed.append(("checkpoint_column", config.source.checkpoint_column))
-    if _is_text(config.validity.order_column):
-        needed.append(("order_column", config.validity.order_column))
+def _columns_used_after_selection(config: PipelineConfig) -> list[tuple[str, str]]:
+    """(parameter, column) pairs the run or the next run reads after the selection (CFG-15).
 
+    Metadata generated in the run is left out: it is added after the selection (CONF-04).
+    """
+    used: list[tuple[str, str]] = []
+    if not config.is_file_source and _is_text(config.source.checkpoint_column):
+        used.append(("checkpoint_column", config.source.checkpoint_column))
+    if _is_text(config.validity.order_column):
+        used.append(("order_column", config.validity.order_column))
+    used += [("merge_key", name) for name in _text_list(config.target.merge_key)]
+    used += [("partition_by", name) for name in _text_list(config.target.partition_by)]
+    if (
+        config.target.write_mode == WriteMode.REPLACE_WHERE
+        and config.replace_period_source == ReplacePeriodSource.COLUMN
+        and _is_text(config.target.replace_period)
+    ):
+        used.append(("replace_period", config.target.replace_period))
+    used += [("hash_include", name) for name in _text_list(config.conform.hash_include)]
+    if _is_text_dict(config.dq.data_types):
+        used += [("data_types", name) for name in config.dq.data_types]
+
+    generated = _generated_keys(config)
+    return [(param, column) for param, column in used if _key(column) not in generated]
+
+
+def _generated_keys(config: PipelineConfig) -> set[str]:
+    return {_key(name) for name in config.generated_metadata_columns if _is_text(name)}
+
+
+def _cfg_15(config: PipelineConfig) -> Iterator[ConfigIssue]:
     select = config.conform.select_columns
     selected = {_key(name) for name in _text_list(select)}
     dropped = {_key(name) for name in _text_list(config.conform.drop_columns)}
-    for param, column in needed:
+    for param, column in _columns_used_after_selection(config):
         if _key(column) in dropped:
             yield _issue("CFG-15", f"{param} {column!r} is removed by drop_columns")
         if _is_text_list(select) and _key(column) not in selected:
@@ -315,7 +338,7 @@ def _cfg_24(config: PipelineConfig) -> Iterator[ConfigIssue]:
             )
 
 
-# -- CFG-25: unknown parameters --------------------------------------------------------
+# -- CFG-25 to CFG-27 ------------------------------------------------------------------
 
 
 def _cfg_25(config: PipelineConfig) -> Iterator[ConfigIssue]:
@@ -339,9 +362,6 @@ def _cfg_25(config: PipelineConfig) -> Iterator[ConfigIssue]:
                 for key in rule:
                     if key not in _DQ_RULE_KEYS:
                         yield _issue("CFG-25", f"dq_rules entry {position}: unknown key {key!r}")
-
-
-# -- CFG-26: invalid values ------------------------------------------------------------
 
 
 def _cfg_26(config: PipelineConfig) -> Iterator[ConfigIssue]:
@@ -432,6 +452,18 @@ def _gate_threshold(
         yield bad("gate_threshold", "between 0 and 100 with gate_type 'percent'", threshold)
 
 
+def _cfg_27(config: PipelineConfig) -> Iterator[ConfigIssue]:
+    generated = _generated_keys(config)
+    for param in ("select_columns", "drop_columns"):
+        for column in _text_list(getattr(config.conform, param)):
+            if _key(column) in generated:
+                yield _issue(
+                    "CFG-27",
+                    f"{param} cannot list {column!r}: it is a metadata column generated in the "
+                    "run, and selection only applies to source columns (CONF-04)",
+                )
+
+
 _CHECKS: tuple[Callable[[PipelineConfig], Any], ...] = (
     _cfg_01,
     _cfg_02,
@@ -459,4 +491,5 @@ _CHECKS: tuple[Callable[[PipelineConfig], Any], ...] = (
     _cfg_24,
     _cfg_25,
     _cfg_26,
+    _cfg_27,
 )

@@ -571,7 +571,7 @@ drop_columns   = ["technical_column"]                  # all but these
 select_columns = ["customer_id", "name", "email"]      # only these
 ```
 
-Selection happens before the other metadata. If the source already has columns with the same names as the metadata the framework generates in this run (for example, `_created_ts` from a previous layer), they are overwritten, and the `RunResult` records a warning. Metadata the run does not generate (such as `_source_file_modified_ts` in a table read) is kept. To preserve these columns, write different names in each layer (see [Enums](#enums)) or rename them in `rename_columns`; to discard them, use `drop_columns`. The exception is the checkpoint column: if it has the name of a metadata column the run generates, the configuration is rejected (see [Checkpoint](#checkpoint)).
+Selection happens before the other metadata. If the source already has columns with the same names as the metadata the framework generates in this run (for example, `_created_ts` from a previous layer), they are overwritten, and the `RunResult` records a warning. Metadata the run does not generate (such as `_source_file_modified_ts` in a table read) is kept. Selection only applies to source columns: `_modified_date` and the other metadata the run generates are always kept, and listing them in `select_columns` or `drop_columns` is rejected. To preserve these columns, write different names in each layer (see [Enums](#enums)) or rename them in `rename_columns`; to discard them, use `drop_columns`. The exception is the checkpoint column: if it has the name of a metadata column the run generates, the configuration is rejected (see [Checkpoint](#checkpoint)).
 
 ### Metadata
 
@@ -1144,7 +1144,6 @@ The configuration is validated before any read. The full list, with IDs, is in s
 | `target` or `write_mode` missing, or `source` missing without a query | Required parameters |
 | `merge_key` set without `modified_date` | No way to order the versions |
 | `order_column` without `merge_key` | No versions to order |
-| `order_column` dropped (`drop_columns` or missing from `select_columns`) | The next run needs it to compare versions |
 | `write_mode = "upsert"` without `merge_key` | MERGE needs the key |
 | `scd2 = True` with `append` or `replace_where` | SCD2 updates versions (`upsert`) or rebuilds the history (`overwrite`) |
 | `chunk_size` with `write_mode = "overwrite"` | Overwrite replaces the whole target, so it runs in a single batch |
@@ -1157,7 +1156,8 @@ The configuration is validated before any read. The full list, with IDs, is in s
 | `checkpoint_column` or `latest_load_only` with a file source | In a file source, what is new is decided by file discovery |
 | `latest_load_only` without `checkpoint_column` or `modified_date` as a column | No way to identify the most recent load |
 | `write_mode = "append"` with a table source, without `checkpoint_column`, without `modified_date` as a column and without `custom_query` | Every run would write the same data again |
-| Checkpoint column dropped (`drop_columns` or missing from `select_columns`): `checkpoint_column`, `_source_file_modified_ts` in `incremental` or `_source_file_path` in `file_compare` | Without it, the next run does not know what has been read |
+| A column used after the selection dropped (`drop_columns` or missing from `select_columns`): `checkpoint_column`, `order_column`, `merge_key`, `partition_by`, the `replace_period` column, `hash_include` or `data_types` | The run or the next run needs it |
+| `select_columns` or `drop_columns` listing a metadata column the run generates | Selection only applies to source columns |
 | `checkpoint_column` with the name of a metadata column the run generates (for example, `_created_ts`) | The target would store the run's own value, not the source's |
 | `strategy` equal to `fixed_query` or `custom_query` without `query` | Nothing to read |
 | `write_mode = "replace_where"` in a file source without `replace_period_regex` or without `replace_period_format` | No way to know each file's period |

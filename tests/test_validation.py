@@ -157,6 +157,31 @@ CASES = {
         case(TABLE, ["CFG-15"], order_column="seq", select_columns=["id"]),
         case(TABLE, [], checkpoint_column="load_id", select_columns=["id", "load_id"]),
         case(TABLE, [], order_column="seq", select_columns=["id", "Seq"]),
+        case(TABLE, ["CFG-15"], drop_columns=["id"]),
+        case(TABLE, ["CFG-15"], merge_key=["id", "line"], select_columns=["id"]),
+        case(TABLE, ["CFG-15"], partition_by=["region"], drop_columns=["region"]),
+        case(TABLE, ["CFG-15"], partition_by=["region"], select_columns=["id"]),
+        case(TABLE, ["CFG-15"], hash_include=["name"], drop_columns=["name"]),
+        case(TABLE, ["CFG-15"], data_types={"amount": "int"}, select_columns=["id"]),
+        case(
+            TABLE,
+            ["CFG-15"],
+            write_mode="replace_where",
+            replace_period="year_month",
+            drop_columns=["year_month"],
+        ),
+        case(
+            TABLE,
+            [],
+            write_mode="replace_where",
+            replace_period="year_month",
+            select_columns=["id", "year_month"],
+        ),
+        # Metadata generated in the run is added after the selection (CONF-04).
+        case(REPLACE_FILE, [], partition_by=["_period"], select_columns=["id"]),
+        case(TABLE, [], scd2=True, partition_by=["_is_current"], select_columns=["id"]),
+        # hash_exclude only removes columns from the hash.
+        case(TABLE, [], hash_exclude=["name"], drop_columns=["name"]),
         # The modified_date source column may be dropped: validity is already resolved (VAL-05).
         case(TABLE, [], drop_columns=["updated_at"]),
         case(TABLE, [], select_columns=["id"]),
@@ -289,6 +314,16 @@ CASES = {
             read_options={"mergeSchema": "true"},
         ),
     ],
+    "CFG-27": [
+        case(TABLE, ["CFG-27"], drop_columns=["_modified_date"]),
+        case(TABLE, ["CFG-27"], select_columns=["id", "_created_ts"]),
+        case(TABLE, ["CFG-27"], select_columns=["id", "_Run_Id"]),
+        case(FILE, ["CFG-27"], drop_columns=["_source_file_path"]),
+        case(REPLACE_FILE, ["CFG-27"], drop_columns=["_period"]),
+        # Metadata the run does not generate is a source column (CONF-04).
+        case(TABLE, [], drop_columns=["_source_file_path", "_source_file_modified_ts"]),
+        case(APPEND_TABLE, [], select_columns=["id", "_updated_ts"]),
+    ],
     "CFG-26": [
         case(TABLE, ["CFG-26"], write_mode="merge"),
         case(TABLE, ["CFG-26"], source=""),
@@ -344,7 +379,7 @@ def test_rules(base, changes, expected):
 
 
 def test_every_rule_has_a_rejected_case():
-    rules = {f"CFG-{n:02d}" for n in range(1, 27)}
+    rules = {f"CFG-{n:02d}" for n in range(1, 28)}
     rejected = {rule for rule in rules for c in CASES.get(rule, []) if rule in c[2]}
     assert rejected == rules
 

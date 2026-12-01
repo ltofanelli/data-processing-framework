@@ -147,3 +147,7 @@ The full list is in [docs/architecture.md](docs/architecture.md#runresult).
 - [docs/spec.md](docs/spec.md): the normative rules, with IDs, for implementers.
 - [CONTRIBUTING.md](CONTRIBUTING.md): branches, commits, pull requests and versioning.
 - [CLAUDE.md](CLAUDE.md): instructions for coding agents working in the repository.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).

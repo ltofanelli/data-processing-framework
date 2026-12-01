@@ -18,7 +18,8 @@ pytest
 ```
 
 - Code lives in `src/dpf/`; tests in `tests/`, one file per module, plus `test_acceptance.py` for the `AC-*` scenarios.
-- CI runs lint, format and tests on Python 3.11, 3.12 and 3.13. All must pass before merging.
+- CI runs lint, format and tests on Python 3.11, 3.12 and 3.13, plus every test with Spark 3.5 / Delta 3.2 (Python 3.11) and Spark 4.1 / Delta 4.3 (Python 3.12 and 3.13). All must pass before merging.
+- Tests that need Spark live in `tests/spark/` and use the session-scoped `spark` fixture. They need Java 17 and the `spark` extra (`pip install -e ".[dev,spark]"`); without them they are skipped. Spark on Windows needs extra Hadoop binaries, so run them on Linux, macOS or WSL.
 - Tests that override enum values do not need to undo them: the `restore_enums` fixture in `tests/conftest.py` does it.
 
 ## Working rules

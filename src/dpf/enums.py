@@ -44,16 +44,21 @@ class MetadataColumns(_Constants):
 
 
 class Defaults(_Constants):
-    """Default values of parameters (VAL-03, SCD-03).
+    """Default values (VAL-03, SCD-03, DISC-01).
 
     ``SCD2_FIRST_VALID_FROM = None`` makes the first version start at its real
     validity; ``SCD2_CURRENT_VALID_TO = None`` leaves the current version open
     with a null ``_valid_to``.
+
+    ``IGNORED_PREFIXES``: files and folders below the source whose name starts
+    with one of these are not discovered, in addition to the ``_`` and ``.``
+    names Spark never reads. Assign a new tuple or list, e.g. ``("tmp_",)``.
     """
 
     DATETIME_FORMAT = "yyyy-MM-dd HH:mm:ss.SSSSSS"
     SCD2_FIRST_VALID_FROM: str | None = "1900-01-01"
     SCD2_CURRENT_VALID_TO: str | None = "9999-12-31"
+    IGNORED_PREFIXES: tuple[str, ...] | list[str] = ()
 
 
 class WriteMode(_Constants):
@@ -140,6 +145,16 @@ def find_enum_issues() -> list[ConfigIssue]:
         value = getattr(Defaults, member)
         if value is not None and (not isinstance(value, str) or not value):
             issues.append(_issue(f"Defaults.{member} must be a non-empty string or None"))
+    prefixes = Defaults.IGNORED_PREFIXES
+    if not isinstance(prefixes, (list, tuple)) or not all(
+        isinstance(p, str) and p and "/" not in p for p in prefixes
+    ):
+        issues.append(
+            _issue(
+                "Defaults.IGNORED_PREFIXES must be a list or tuple of non-empty strings "
+                f"without '/', got {prefixes!r}"
+            )
+        )
 
     return issues
 

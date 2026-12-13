@@ -21,7 +21,8 @@ from dpf.enums import (
     ReplacePeriodSource,
     WriteMode,
 )
-from dpf.errors import ConfigIssue, ConfigValidationError
+from dpf.errors import ConfigIssue, ConfigValidationError, DiscoveryError
+from dpf.filesystem import FileInfo, FileSystemAdapter, HadoopFileSystemAdapter
 
 __version__ = "1.0.0a0"
 
@@ -32,9 +33,13 @@ __all__ = [
     "DQAction",
     "DQConfig",
     "Defaults",
+    "DiscoveryError",
     "DiscoveryStrategy",
+    "FileInfo",
     "FileSourceConfig",
+    "FileSystemAdapter",
     "GateType",
+    "HadoopFileSystemAdapter",
     "MetadataColumns",
     "ModifiedDateSource",
     "PipelineConfig",

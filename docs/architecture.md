@@ -387,7 +387,7 @@ latest_load_only  = True
 
 ```mermaid
 flowchart LR
-    FS["FileSystemAdapter.list_files(root)<br/>recursive, filtered by path_pattern,<br/>ignores files starting with _ or ."] --> PV{"replace_period_source<br/>= value?"}
+    FS["FileSystemAdapter.list_files(root)<br/>recursive, filtered by path_pattern,<br/>ignores files and folders starting with _ or .<br/>fails if root does not exist"] --> PV{"replace_period_source<br/>= value?"}
     PV -->|yes| FV["Files whose period in the path<br/>is the given value<br/>ignores the checkpoint, 1 batch"]
     PV -->|no| S{"discovery"}
 
@@ -403,7 +403,11 @@ flowchart LR
     ORD --> CH["Groups into batches<br/>by chunk_size"]
 ```
 
-Listing is recursive and ignores files starting with `_` or `.` (for example, `_SUCCESS` and temporary files). `path_pattern`, a glob relative to `source`, narrows the listing further (for example, `**/*.parquet` or `sales_*.csv`); without it, every file is considered. A file with no rows writes nothing to the target, so it is read again in later runs; the cost is small.
+Listing is recursive and, like Spark when it reads a folder, ignores files and folders starting with `_` or `.`, for example `_SUCCESS`, checksum files and `_temporary/`, where a write in progress is still being assembled. To ignore other names as well, list their prefixes in `Defaults.IGNORED_PREFIXES` (for example, `("tmp_",)`); it is empty by default.
+
+`path_pattern`, a glob relative to `source`, narrows the listing further (for example, `**/*.parquet` or `sales_*.csv`); without it, every file is considered. `*` stays within a folder, so `sales_*.csv` only matches files at the root of `source`; `**/` matches any number of folders, including none. The match is case-sensitive.
+
+A `source` that does not exist makes the run fail: a mistyped path must not look like a source without new files. A file with no rows writes nothing to the target, so it is read again in later runs; the cost is small.
 
 Discovery only decides **which files to read**. Row validity is a separate choice (see [Row validity](#row-validity)).
 
@@ -765,6 +769,8 @@ replace_period_format = "yyyy-MM"
 chunk_size            = 1          # one period per batch
 ```
 
+The regex is applied to the full path of each listed file, in the form written to `_source_file_path`. If it finds no period in a listed file, the run fails listing those files: replacing a period without some of its files would lose data. Use `path_pattern` to leave out files that do not belong to the load.
+
 Cases to keep in mind:
 
 - **Re-delivered file.** If a period's file is sent again under a new name and the old one stays at the source, both are read. With `merge_key`, dedup keeps one row per key; without it, remove the old file from the source.
@@ -784,7 +790,7 @@ replace_period_format = "yyyyMM"
 - `source` is still the root. `replace_period_regex` extracts the period from each path, and only files whose period is the given value are read.
 - The value uses the same format as the period in the path (`replace_period_format`).
 - The checkpoint is ignored: the period is read and replaced even without a new file, because the decision to reprocess came from the caller.
-- Every file of the period goes in a single batch.
+- Every file of the period goes in a single batch. If no file has the given period, the run fails.
 
 **Table source.** The period comes from a source column:
 
@@ -1100,6 +1106,7 @@ classDiagram
     }
     class FileInfo {
         path: str
+        relative_path: str
         size: int
         modification_time: datetime
     }

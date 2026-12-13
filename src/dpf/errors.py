@@ -30,9 +30,13 @@ class ConfigValidationError(ValueError):
         return [issue.rule_id for issue in self.issues]
 
 
-class DiscoveryError(RuntimeError):
-    """Raised when file discovery cannot plan the batches. The message cites the rule."""
+class RunError(RuntimeError):
+    """Raised when a run cannot go on (ERR-01). The message cites the rule."""
 
     def __init__(self, rule_id: str, message: str) -> None:
         self.rule_id = rule_id
         super().__init__(f"{rule_id}: {message}")
+
+
+class DiscoveryError(RunError):
+    """Raised when file discovery cannot plan the batches."""

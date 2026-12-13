@@ -21,8 +21,9 @@ from dpf.enums import (
     ReplacePeriodSource,
     WriteMode,
 )
-from dpf.errors import ConfigIssue, ConfigValidationError, DiscoveryError
+from dpf.errors import ConfigIssue, ConfigValidationError, DiscoveryError, RunError
 from dpf.filesystem import FileInfo, FileSystemAdapter, HadoopFileSystemAdapter
+from dpf.readers import FileReader, Reader
 
 __version__ = "1.0.0a0"
 
@@ -36,6 +37,7 @@ __all__ = [
     "DiscoveryError",
     "DiscoveryStrategy",
     "FileInfo",
+    "FileReader",
     "FileSourceConfig",
     "FileSystemAdapter",
     "GateType",
@@ -44,7 +46,9 @@ __all__ = [
     "ModifiedDateSource",
     "PipelineConfig",
     "ReadStrategy",
+    "Reader",
     "ReplacePeriodSource",
+    "RunError",
     "SourceConfig",
     "TableSourceConfig",
     "TargetConfig",

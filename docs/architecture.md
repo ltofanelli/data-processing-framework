@@ -188,7 +188,7 @@ If the target does not exist, it is created on the first run with the schema of 
 
 ### Transformation
 
-`Pipeline` has an empty `transform` method: by default it returns the DataFrame unchanged. When a load needs specific logic, subclass `Pipeline` and override it. It receives and returns a DataFrame, runs once per batch, before Conform, and sees the source column names (before the rename).
+`Pipeline` has an empty `transform` method: by default it returns the DataFrame unchanged. When a load needs specific logic, subclass `Pipeline` and override it. It receives and returns a DataFrame, runs once per batch, before Conform, and sees the source column names (before the rename) and, in a file source, `_source_file_path` and `_source_file_modified_ts`.
 
 ```python
 class SalesPipeline(Pipeline):
@@ -861,7 +861,16 @@ With `write_mode = "overwrite"` and `scd2 = True`, the run reads the whole sourc
 
 ### Schema evolution
 
-The files of a batch are read with the merged schema of all of them. Without this, Spark would use the schema of a single file, and a column present in only some of the files would be silently dropped. If a column has incompatible types across files of the same batch, the read fails.
+The files of a batch are read with the merged schema of all of them, matching columns by name. Without this, Spark would use the schema of a single file: a column present in only some of the files would be silently dropped, and CSV files with different headers would have their columns matched by position. If a column has incompatible types across files of the same batch, the read fails.
+
+| Format | How the batch is read |
+|---|---|
+| `parquet`, `orc` | Together, with Spark's `mergeSchema` enabled (a `mergeSchema` in `read_options` wins) |
+| `csv` | File by file, combined by column name; a missing column is null |
+| `json` | Together; Spark merges fields by name and turns conflicting types into `string` |
+| Others | Spark's default read |
+
+The reader also adds `_source_file_path` and `_source_file_modified_ts` from `_metadata` as soon as the files are read, so `transform` can use them.
 
 On write:
 

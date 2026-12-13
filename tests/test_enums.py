@@ -41,6 +41,7 @@ def test_default_values_match_the_spec():
         "DATETIME_FORMAT": "yyyy-MM-dd HH:mm:ss.SSSSSS",
         "SCD2_FIRST_VALID_FROM": "1900-01-01",
         "SCD2_CURRENT_VALID_TO": "9999-12-31",
+        "IGNORED_PREFIXES": (),
     }
 
 
@@ -142,6 +143,21 @@ def test_overridden_valid_values_have_no_issues():
 def test_invalid_defaults_are_rejected(member, value):
     setattr(Defaults, member, value)
     assert [i.rule_id for i in find_enum_issues()] == ["ENUM-03"]
+
+
+@pytest.mark.parametrize("value", [(), ["tmp_"], ("~", "backup_")])
+def test_ignored_prefixes_accept_a_list_or_tuple_of_strings(value):
+    # DISC-01
+    Defaults.IGNORED_PREFIXES = value
+    assert find_enum_issues() == []
+
+
+@pytest.mark.parametrize("value", ["_", None, [""], ["_", 1], ["tmp/"]])
+def test_invalid_ignored_prefixes_are_rejected(value):
+    Defaults.IGNORED_PREFIXES = value
+    issues = find_enum_issues()
+    assert [i.rule_id for i in issues] == ["ENUM-03"]
+    assert "Defaults.IGNORED_PREFIXES" in issues[0].message
 
 
 def test_every_issue_is_reported():

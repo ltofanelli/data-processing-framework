@@ -160,6 +160,7 @@ plan(config), table source:
     return [rows]
 
 plan(config), file source:
+    if source does not exist: fail                                    # DISC-11
     files = list(source), filtered by path_pattern                    # DISC-01, DISC-06
     if replace_period_source == value:
         return [files whose period in the path == replace_period]     # PER-05
@@ -182,20 +183,29 @@ plan(config), file source:
 - **SRC-01** With `file_format`, the source is a file source and `source` is a folder. Without `file_format`, the source is a Delta table.
 - **SRC-02** In `source`, `target` and `quarantine_table`, a value containing `/` is a path; without `/`, it is a table name `schema.table`.
 - **SRC-03** If the target does not exist, it MUST be created on the first run with the schema of the final DataFrame, the metadata columns (and the SCD2 columns, when `scd2 = True`) and the `partition_by` partitions. If the schema in the name does not exist, it MUST be created first.
-- **SRC-04** In a file source, each row's path and modification time MUST come from Spark's hidden `_metadata` column. These values MUST have the same normalization and precision as the values used in file discovery.
+- **SRC-04** In a file source, each row's path and modification time MUST come from Spark's hidden `_metadata` column. These values MUST have the same normalization and precision as the values used in file discovery. The path is the URI Spark reports, with special characters percent-encoded (`a b.csv` becomes `a%20b.csv`).
 
 ### 5.2 File discovery (DISC)
 
-- **DISC-01** Listing is recursive and MUST ignore files whose name starts with `_` or `.`.
+- **DISC-01** Listing is recursive. Below `source`, it MUST ignore, as Spark does when it reads a folder:
+  - files and folders whose name starts with `_` or `.`, such as `_SUCCESS` or `_temporary/` with a write in progress;
+  - files whose name ends with `._COPYING_`.
+
+  Files and folders whose name starts with one of `Defaults.IGNORED_PREFIXES` (default: none) are ignored too.
 - **DISC-02** `incremental` (default): selects files whose modification time is **strictly greater** than the largest `_source_file_modified_ts` on the target. If the target does not exist, selects all.
 - **DISC-03** Selected files MUST be sorted by (modification time, path) before being grouped into batches.
 - **DISC-04** Ties in `incremental` are not handled: a file with the same time as the target's maximum is not read. This is the expected v1 behavior; `file_compare` avoids the problem.
 - **DISC-05** `file_compare`: selects files whose path is not among the distinct `_source_file_path` values on the target. The file's identity is its path: a file rewritten with the same name is not read again.
-- **DISC-06** `path_pattern` is a glob relative to `source` (for example, `**/*.parquet` or `sales_*.csv`), applied to the listed files before discovery. Without it, every listed file is considered; DISC-01 still applies.
+- **DISC-06** `path_pattern` is a glob relative to `source` (for example, `**/*.parquet` or `sales_*.csv`), applied to the listed files before discovery. Without it, every listed file is considered; DISC-01 still applies. Glob rules:
+  - `*` matches any characters except `/`, and `?` one character except `/`, so `sales_*.csv` only matches files at the root of `source`;
+  - `**` as a whole segment matches any number of folders, including none, so `**/*.parquet` also matches files at the root;
+  - `[abc]`, `[a-z]` and `[!abc]` match one character from a set or outside it;
+  - the match is case-sensitive.
 - **DISC-07** No `chunk_size`: all selected files in one batch. `chunk_size = N`: N files per batch. With `replace_where`, N counts periods (PER-04).
 - **DISC-08** No file selected: the run ends with status `no_new_data`, without writing.
 - **DISC-09** With `write_mode = "overwrite"`, discovery only decides whether there is a new file. If there is, all listed files MUST be read, in a single batch.
 - **DISC-10** A file with no rows writes nothing to the target and is therefore selected again in later runs. This behavior is accepted.
+- **DISC-11** A `source` that does not exist MUST make the run fail with a message. It is not `no_new_data`.
 
 ### 5.3 Checkpoint (CKP)
 
@@ -299,7 +309,7 @@ plan(config), file source:
 ### 5.10 Periods (PER)
 
 - **PER-01** The period source is `replace_period_source`: `path` (default in a file source), `value` (file source only) or `column` (default and only option in a table source).
-- **PER-02** With `path`, the period is the capture group of `replace_period_regex` applied to the path, converted with `replace_period_format`.
+- **PER-02** With `path` and `value`, the period is the first capture group of `replace_period_regex` applied to each listed file's full path (in the SRC-04 form), converted with `replace_period_format`. A listed file whose path has no period MUST make the run fail, listing those files.
 - **PER-03** Since the whole period is replaced, it MUST arrive whole in the batch, whether the period is a file, several files or a folder.
 - **PER-04** With `replace_where` in a file source, the unit of reading is the period:
   - discovery (DISC-02 or DISC-05) finds the new files, and the periods of those files are selected;
@@ -311,7 +321,8 @@ plan(config), file source:
   - only files whose period in the path (PER-02) equals `replace_period` are read;
   - the value uses the same format as the period in the path;
   - the checkpoint is ignored;
-  - all files of the period go in a single batch.
+  - all files of the period go in a single batch;
+  - if no listed file has the period, the run MUST fail.
 - **PER-06** Table source, period from the `replace_period` column:
   - with a checkpoint, the window (CKP-06) only identifies the periods with new rows, and the framework MUST re-read every source row of those periods before replacing them;
   - without a checkpoint, the source is read in full;
@@ -363,6 +374,7 @@ Default values:
 | `Defaults` | `DATETIME_FORMAT` | `yyyy-MM-dd HH:mm:ss.SSSSSS` |
 | `Defaults` | `SCD2_FIRST_VALID_FROM` | `1900-01-01` |
 | `Defaults` | `SCD2_CURRENT_VALID_TO` | `9999-12-31` |
+| `Defaults` | `IGNORED_PREFIXES` | `()`: no prefix besides the fixed ones (DISC-01) |
 
 ### 5.14 Errors and commits (ERR)
 
@@ -463,8 +475,8 @@ Rules for every check:
 | `Pipeline` | class | `run() -> RunResult`, following section 4. `transform(df) -> DataFrame`, overridable (EXT-01). `context` (EXT-02) |
 | `RunContext` | dataclass, read-only | EXT-02 |
 | `Reader` | extensible | `plan() -> list[Batch]`, `read(batch) -> DataFrame`. Implementations: `FileReader` and `TableReader` |
-| `FileSystemAdapter` | interface | `list_files(path, recursive) -> list[FileInfo]`, `exists(path) -> bool`, `move(src, dst)` (PRI-03) |
-| `FileInfo` | dataclass | `path`, `size`, `modification_time` |
+| `FileSystemAdapter` | interface | `list_files(path, recursive) -> list[FileInfo]`, `exists(path) -> bool`, `move(src, dst)` (PRI-03). Default implementation: `HadoopFileSystemAdapter`, through Spark's Hadoop `FileSystem` API |
+| `FileInfo` | dataclass | `path` (SRC-04 form), `relative_path` (below the listed folder, not encoded), `size`, `modification_time` (timezone-aware) |
 | `ConformStep` | interface | `apply(df) -> DataFrame` |
 | `DQRule` | extensible | `name`, `action` (`DQAction`), `condition() -> Column` |
 | `Writer` | extensible | `write(df) -> WriteMetrics` |

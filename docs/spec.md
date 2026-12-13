@@ -129,7 +129,7 @@ run(config):
         return RunResult(status = "no_new_data")      # CKP-06, DISC-08
     for each batch, in planned order:
         batch_ts = current time                       # META-02
-        df = read(batch)                              # SCH-01
+        df = read(batch)                              # SCH-01, SRC-04
         df = self.transform(df)                       # EXT-01
         df = rename(df)                               # CONF-02
         df = fix_names(df)                            # CONF-03
@@ -183,7 +183,7 @@ plan(config), file source:
 - **SRC-01** With `file_format`, the source is a file source and `source` is a folder. Without `file_format`, the source is a Delta table.
 - **SRC-02** In `source`, `target` and `quarantine_table`, a value containing `/` is a path; without `/`, it is a table name `schema.table`.
 - **SRC-03** If the target does not exist, it MUST be created on the first run with the schema of the final DataFrame, the metadata columns (and the SCD2 columns, when `scd2 = True`) and the `partition_by` partitions. If the schema in the name does not exist, it MUST be created first.
-- **SRC-04** In a file source, each row's path and modification time MUST come from Spark's hidden `_metadata` column. These values MUST have the same normalization and precision as the values used in file discovery. The path is the URI Spark reports, with special characters percent-encoded (`a b.csv` becomes `a%20b.csv`).
+- **SRC-04** In a file source, each row's path and modification time MUST come from Spark's hidden `_metadata` column. These values MUST have the same normalization and precision as the values used in file discovery. The path is the URI Spark reports, with special characters percent-encoded (`a b.csv` becomes `a%20b.csv`). `_source_file_path` and `_source_file_modified_ts` are added when the files are read, so `transform` already sees them; a source column with one of these names is overwritten (CONF-05). Each file is read under its exact name, even when the name has glob characters (`*`, `?`, `[`, `{`).
 
 ### 5.2 File discovery (DISC)
 
@@ -333,7 +333,11 @@ plan(config), file source:
 
 ### 5.11 Schema (SCH)
 
-- **SCH-01** The files of a batch MUST be read with the merged schema of all of them. Incompatible types between files of the same batch make the read fail.
+- **SCH-01** The files of a batch MUST be read with the merged schema of all of them, matching columns by name: a column missing from a file is null in its rows. Incompatible types between files of the same batch make the read fail. By format:
+  - `parquet` and `orc`: read together with Spark's `mergeSchema` enabled, unless `read_options` sets `mergeSchema`;
+  - `csv`: read file by file and combined by column name, because Spark would match the columns of all files by position;
+  - `json`: Spark's inference, which merges fields by name and turns conflicting types into `string`;
+  - other formats: Spark's default read.
 - **SCH-02** New column relative to the target: with `merge_schema = True` (default), it is added; with `False`, the run fails listing the new columns. Added columns go to `warnings`.
 - **SCH-03** A column that is no longer present is written as null in the new rows.
 - **SCH-04** A type different from the target makes the run fail. The only conversion is the explicit one, done by `data_types`, by a `DQRule` or by `transform`.
@@ -384,7 +388,7 @@ Default values:
 
 ### 5.15 Extension points (EXT)
 
-- **EXT-01** `Pipeline.transform(df) -> DataFrame` is an empty method: by default it returns `df` unchanged. To transform, subclass `Pipeline` and override it. It runs once per batch, before Conform, so it sees the source column names.
+- **EXT-01** `Pipeline.transform(df) -> DataFrame` is an empty method: by default it returns `df` unchanged. To transform, subclass `Pipeline` and override it. It runs once per batch, before Conform, so it sees the source column names and, in a file source, `_source_file_path` and `_source_file_modified_ts` (SRC-04).
 - **EXT-02** Extension points (`Pipeline` subclasses, `Reader`, `Writer`, `DQRule`) access the run through `self.context`, a `RunContext` with: `spark`, `config`, `run_id`, `batch_index`, `batch_ts`, `files` (file source; empty in a table source), `checkpoint` (`max_target` and `max_source`), `fs` (the `FileSystemAdapter`) and `logger`.
 - **EXT-03** `RunContext` is read-only: it MUST NOT be modified during the run.
 
